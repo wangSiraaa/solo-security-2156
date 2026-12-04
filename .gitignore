@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 public_packages/
 *.tmp
+worktrees/
+var/
+artifacts/
+counter_run/

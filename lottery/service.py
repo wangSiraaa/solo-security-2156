@@ -36,6 +36,8 @@ Core contract
 from __future__ import annotations
 
 import copy
+import json
+import os
 import secrets
 from dataclasses import dataclass, field
 from typing import Any
@@ -141,9 +143,15 @@ class DrawService:
         self,
         cabinets: CabinetPair | None = None,
         package_dir: str | None = DEFAULT_PACKAGE_DIR,
+        ledger_path: str | None = None,
     ):
         self.cabinets = cabinets or CabinetPair()
         self.package_dir = package_dir
+        # Optional durable claims ledger (签领账).  When given, every settlement
+        # is atomically persisted and reloaded on startup, so the *original
+        # claim fact* stays directly queryable in a later process.  The default
+        # None keeps the in-memory behaviour used by the original test suite.
+        self.ledger_path = ledger_path
         self.rounds: dict[str, Round] = {}
         self.events: list[Event] = []
         self.packages: dict[str, dict] = {}
@@ -151,6 +159,32 @@ class DrawService:
         self.settlements: dict[str, Receipt] = {}   # "round:ticket" -> receipt (签领账)
         self.claim_index: dict[str, str] = {}
         self._escrowed: dict[tuple[str, str], bool] = {}
+        if ledger_path and os.path.exists(ledger_path):
+            self._load_ledger()
+
+    # ------------------------------------------------------------------
+    # durable claims ledger (original claim facts, once-only)
+    # ------------------------------------------------------------------
+    def _load_ledger(self) -> None:
+        with open(self.ledger_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        for key, rec in data.get("settlements", {}).items():
+            receipt = Receipt(**rec)
+            self.settlements[key] = receipt
+            self.claim_index[receipt.claim_token] = key
+
+    def _persist_ledger(self) -> None:
+        if not self.ledger_path:
+            return
+        directory = os.path.dirname(os.path.abspath(self.ledger_path))
+        os.makedirs(directory, exist_ok=True)
+        payload = {
+            "settlements": {key: r.to_dict() for key, r in self.settlements.items()}
+        }
+        tmp = self.ledger_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, sort_keys=True, indent=2, ensure_ascii=False)
+        os.replace(tmp, self.ledger_path)
 
     # ------------------------------------------------------------------
     # event log
@@ -678,6 +712,7 @@ class DrawService:
         )
         self.settlements[key] = receipt
         self.claim_index[token] = key
+        self._persist_ledger()
         self._emit(
             "TICKET_CLAIMED",
             {
@@ -707,6 +742,7 @@ class DrawService:
         )
         self.settlements[key] = receipt
         self.claim_index[token] = key
+        self._persist_ledger()
         self._emit(
             "TICKET_SETTLED_ON_LEDGER",
             {"round_id": round_id, "ticket_id": ticket_id, "receipt_id": receipt_id},

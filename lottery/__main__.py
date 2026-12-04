@@ -12,6 +12,8 @@ Subcommands
   shift              Print the single-witness-shift trade-off.
   verify FILE        Verify a published package JSON from an outside reader.
   audit FILE         Classify a round from a published event-log JSON.
+  claim-fact         Query the original prize-claim fact in a durable ledger.
+  counter ...        教具盒错领核对、更正、对换与分柜存交割（见 COUNTER.md）.
 """
 
 from __future__ import annotations
@@ -218,6 +220,34 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_claim_fact(args: argparse.Namespace) -> int:
+    """Directly query the original prize-claim fact in the durable claims ledger.
+
+    This is the old counter's own "查原领奖事实" entry: it reads the signed
+    签领账 (claims ledger) and never re-creates a settlement, so an already
+    handed-out item stays counted exactly once.
+    """
+    svc = DrawService(package_dir=None, ledger_path=args.ledger)
+    if args.list:
+        rows = [r.to_dict() for r in svc.settlements.values()]
+        print(json.dumps({"ledger": args.ledger, "count": len(rows), "claims": rows},
+                         indent=2, ensure_ascii=False))
+        return 0 if rows else 1
+    if not args.round or not args.ticket:
+        print("claim-fact requires --round and --ticket (or --list)", file=sys.stderr)
+        return 2
+    rec = svc.settlement_receipt(args.round, args.ticket)
+    if rec is None:
+        print(json.dumps(
+            {"ok": False, "error": f"no original claim fact for {args.round}:{args.ticket}"},
+            ensure_ascii=False))
+        return 1
+    print(json.dumps(
+        {"ok": True, "claim_fact": rec.to_dict(), "settlement_is_once_only": True},
+        indent=2, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m lottery", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -239,6 +269,15 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("audit")
     a.add_argument("file")
     a.set_defaults(func=cmd_audit)
+    cf = sub.add_parser(
+        "claim-fact",
+        help="直接查原领奖事实（读取持久签领账，不新增交货）",
+    )
+    cf.add_argument("--ledger", required=True, help="claims ledger JSON path")
+    cf.add_argument("--round", help="round id, e.g. R1")
+    cf.add_argument("--ticket", help="ticket id, e.g. T2")
+    cf.add_argument("--list", action="store_true", help="list every claim fact in the ledger")
+    cf.set_defaults(func=cmd_claim_fact)
     return p
 
 
