@@ -129,15 +129,48 @@ Verify an external packet:
 python3 -m lottery verify my_round.json      # exits 0 only if it recomputes
 ```
 
+## Box-swap counter (教具盒错领对换柜台)
+
+Built on the same three-ticket baseline, the repository also ships a counter
+for the post-competition box mix-up: two official groups each walked away
+with the other's teaching-aid box; the clerk's wrong box number survives as
+the immutable original stub (老存根), and the handler-signed correction
+(更正联) is submitted through the **same intake entry** and bound to that one
+stub and claim.  The verification post concludes a mutual swap only from the
+two actual hand-overs, the original *and confirmed still-valid* corrections,
+and the sealed inner physical marks — a matching surface name, a one-sided
+record, or a pending correction can never open an exchange.  The exchange
+desk re-checks live evidence and both parties' current consent, then returns
+both items through the formal entry, issuing one unique non-duplicate
+collection number (收领号) and an in/out slip (出入单) per item.  Month-end
+asymmetric hours are served by two-counter sealed storage with dual return
+receipts and a deadline-driven return of the originals; public lookup exposes
+only an anonymised 招领号 and the acceptance status.
+
+```bash
+bash scripts/counter_demo.sh            # 101 tests + five acceptance scenarios
+python3 -m lottery counter demo         # scenario suite, writes artifacts/
+bash scripts/counter_walkthrough.sh     # step-by-step atomic commands + slips
+python3 -m lottery counter exchange --state-dir var/counter-demo/canonical \
+  --exchange-id EX-2156-CANON           # custody before/after by exchange no.
+```
+
+Full rules, command reference, Git-worktree evidence and the fixed demo IDs
+are in **[COUNTER.md](COUNTER.md)**.  The direct original-claim-fact entry
+`python3 -m lottery claim-fact --ledger <claims.json> --round R1 --ticket T2`
+and the same-household/once-only settlement rules remain fully available.
+
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-70 tests cover the primitives, the custodial cabinets, the draw lifecycle, both
+101 tests cover the primitives, the custodial cabinets, the draw lifecycle, both
 incidents, the witness-shift trade-off, replacement ordering, tamper detection,
-the event chain, round isolation, and the CLI.
+the event chain, round isolation, the CLI, the durable claims ledger, and the
+box-swap counter's evidence gates, consent, exchange, split-counter storage,
+deadline return and anonymised public query.
 
 ## Layout
 
@@ -147,10 +180,20 @@ lottery/
   cabinets.py       mock two-cabinet custody (matching receipts to release)
   models.py         records, event log + hash chain, verification result
   service.py        round lifecycle: seal, commit, reveal, lock, open, postpone, claim
+                    (optional durable claims ledger via ledger_path)
   public_package.py public packet I/O + independent verifier
   audit.py          event-sourced classification (延期 / 补开 / 同轮重发)
   scenarios.py      incident builders and the shift trade-off
-  __main__.py       CLI demos
+  box_counter.py    box-swap counter: evidence gates, correction links, consent,
+                    exchange, split-counter sealed storage, deadline return, slips
+  counter_scenarios.py  five rerunnable acceptance scenarios + artifact writers
+  counter_cli.py    `python -m lottery counter ...` command surface
+  __main__.py       CLI demos + claim-fact + counter
 tests/
   test_crypto.py  test_service.py  test_incidents.py  test_verifier.py  test_cli.py
+  test_claim_ledger.py  test_counter.py  test_counter_cli.py
+scripts/
+  counter_demo.sh        tests + full counter acceptance run
+  counter_walkthrough.sh atomic command walkthrough with printed slips
+COUNTER.md          counter runbook, rule-to-code map and command reference
 ```
