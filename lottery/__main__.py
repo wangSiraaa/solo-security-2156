@@ -24,6 +24,7 @@ import sys
 import tempfile
 
 from .audit import classify_round, rounds_overview
+from .counter_cli import configure_counter_parser, run_counter
 from .public_package import load_package, verify_package
 from .scenarios import (
     commit_all,
@@ -278,6 +279,13 @@ def build_parser() -> argparse.ArgumentParser:
     cf.add_argument("--ticket", help="ticket id, e.g. T2")
     cf.add_argument("--list", action="store_true", help="list every claim fact in the ledger")
     cf.set_defaults(func=cmd_claim_fact)
+
+    ctr = sub.add_parser(
+        "counter",
+        help="教具盒错领核对、更正联、对换与分柜存交割（详见 COUNTER.md）",
+    )
+    configure_counter_parser(ctr)
+    ctr.set_defaults(func=run_counter)
     return p
 
 
