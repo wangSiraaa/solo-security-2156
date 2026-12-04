@@ -1512,6 +1512,8 @@ class CounterDesk:
         report = self.exchange_report(exchange_id)
         locations = []
         waiting: list[str] = []
+        ready_deposits = [d for d in ex["deposits"] if not d["refunded"]]
+        dual_ready = len(ready_deposits) == len(ex["party_ids"])
         for item in report["items"]:
             locations.append(
                 {
@@ -1523,12 +1525,20 @@ class CounterDesk:
             )
             if not item["collection_no"]:
                 if item["sealed_at_counter"]:
-                    waiting.append(f"{item['returning_party_name']} 已交存，等待双回单齐备/共同窗口交割")
+                    if dual_ready:
+                        waiting.append(
+                            f"{item['returning_party_name']} 已交存且双回单齐备，"
+                            "等待次日共同空闲窗口到复核桌继续交割"
+                        )
+                    else:
+                        waiting.append(
+                            f"{item['returning_party_name']} 已交存，等待另一组到柜交存、"
+                            "双回单齐备后继续交割"
+                        )
                 else:
                     waiting.append(
                         f"{item['returning_party_name']} 尚未到柜交存 {item['box_no']}"
                     )
-        ready_deposits = [d for d in ex["deposits"] if not d["refunded"]]
         return {
             "exchange_id": exchange_id,
             "as_of": now or now_iso(),
@@ -1536,7 +1546,7 @@ class CounterDesk:
             "status": ex["status"],
             "locations": locations,
             "deposits_count": len(ready_deposits),
-            "dual_receipts_ready": len(ready_deposits) == len(ex["party_ids"]),
+            "dual_receipts_ready": dual_ready,
             "who_still_waits": waiting,
         }
 
